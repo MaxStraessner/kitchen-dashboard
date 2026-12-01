@@ -604,6 +604,11 @@ button:not(:disabled):active {
   max-height: 94vh;
   overflow-y: auto;
 }
+.password-reset-form {
+  display: grid;
+  gap: 16px;
+}
+
 .user-dialog h2 {
   margin: 0;
   font-size: var(--font-xl);

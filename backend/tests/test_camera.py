@@ -35,10 +35,7 @@ async def test_camera_mode_defaults_to_inactive_and_can_be_toggled(
     client: AsyncClient, session: AsyncSession
 ) -> None:
     service = CameraModeService(
-        Settings(
-            camera_mode_timeout_minutes=15,
-            camera_stream_url="/camera-stream/api/stream.mp4?src=tapo",
-        )
+        Settings(camera_stream_url="/camera-stream/api/stream.mp4?src=tapo")
     )
     app.dependency_overrides[service_dependency] = lambda: service
     await setup(client)
@@ -55,7 +52,7 @@ async def test_camera_mode_defaults_to_inactive_and_can_be_toggled(
     activated = await client.post("/api/v1/camera/activate", headers={"X-CSRF-Token": token})
     assert activated.status_code == 200
     assert activated.json()["active"] is True
-    assert activated.json()["expiresAt"] is not None
+    assert activated.json()["expiresAt"] is None
     assert activated.json()["revision"] == 1
 
     deactivated = await client.post("/api/v1/camera/deactivate", headers={"X-CSRF-Token": token})
@@ -66,35 +63,27 @@ async def test_camera_mode_defaults_to_inactive_and_can_be_toggled(
     assert (await session.get(CameraModeState, 1)) is not None
 
 
-async def test_camera_timeout_and_reactivation_reset(
+async def test_camera_mode_stays_active_past_legacy_deadline(
     client: AsyncClient, session: AsyncSession
 ) -> None:
-    service = CameraModeService(Settings(camera_mode_timeout_minutes=15))
+    service = CameraModeService(Settings())
     app.dependency_overrides[service_dependency] = lambda: service
     await setup(client)
     token = await csrf(client)
 
-    first = (await client.post("/api/v1/camera/activate", headers={"X-CSRF-Token": token})).json()
+    activated = await client.post("/api/v1/camera/activate", headers={"X-CSRF-Token": token})
+    assert activated.status_code == 200
     state = await session.get(CameraModeState, 1)
     assert state is not None
-    state.expires_at = utc_now() + timedelta(seconds=1)
-    await session.commit()
-
-    second = (await client.post("/api/v1/camera/activate", headers={"X-CSRF-Token": token})).json()
-    assert second["revision"] == first["revision"] + 1
-    assert state.expires_at is not None
-    assert state.expires_at > utc_now() + timedelta(minutes=14)
-
     state.expires_at = utc_now() - timedelta(seconds=1)
     await session.commit()
-    expired = (await client.get("/api/v1/camera/status")).json()
-    assert expired["active"] is False
-    assert expired["expiresAt"] is None
-    assert expired["revision"] == second["revision"] + 1
+    assert (await client.get("/api/v1/camera/status")).json() == activated.json()
 
 
-async def test_camera_reset_and_sse_notification(session: AsyncSession) -> None:
-    service = CameraModeService(Settings(camera_mode_timeout_minutes=15))
+async def test_camera_activation_and_deactivation_emit_sse_notifications(
+    session: AsyncSession,
+) -> None:
+    service = CameraModeService(Settings())
     activated = await service.activate(session)
     assert activated.active is True
 
@@ -105,11 +94,11 @@ async def test_camera_reset_and_sse_notification(session: AsyncSession) -> None:
         poll_interval=0,
     )
     event = await anext(stream)
-    await stream.aclose()
     assert "event: camera_mode_changed" in event
     assert '"type":"camera_mode_changed"' in event
     assert '"active":true' in event
 
-    reset = await service.reset(session)
-    assert reset.active is False
-    assert reset.expires_at is None
+    await service.deactivate(session)
+    event = await anext(stream)
+    await stream.aclose()
+    assert '"active":false' in event

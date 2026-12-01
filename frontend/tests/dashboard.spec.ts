@@ -44,7 +44,7 @@ async function mockAuthentication(page: Page, cameraActive = false) {
       contentType: 'application/json',
       body: JSON.stringify({
         active: cameraActive,
-        expiresAt: cameraActive ? '2026-08-22T12:15:00Z' : null,
+        expiresAt: null,
         streamUrl: '/camera-stream/api/stream.mp4?src=tapo',
         revision: cameraActive ? 1 : 0,
       }),
@@ -85,9 +85,11 @@ test('camera mode keeps the calendar and replaces the complete lower region', as
       body: JSON.stringify(dashboard),
     }),
   )
-  await page.route('**/camera-stream/**', (route) =>
-    route.fulfill({ status: 503, contentType: 'text/plain', body: 'offline' }),
-  )
+  let streamRequests = 0
+  await page.route('**/camera-stream/**', (route) => {
+    streamRequests += 1
+    return route.fulfill({ status: 503, contentType: 'text/plain', body: 'offline' })
+  })
 
   await page.goto('/')
   const calendar = page.locator('.calendar-card')
@@ -95,6 +97,7 @@ test('camera mode keeps the calendar and replaces the complete lower region', as
   await expect(calendar).toBeVisible()
   await expect(camera).toBeVisible()
   await expect(page.getByText('Kamera momentan nicht erreichbar')).toBeVisible()
+  await expect.poll(() => streamRequests).toBeGreaterThanOrEqual(2)
   await expect(page.getByText('Aufgaben', { exact: true })).toBeHidden()
   await expect(page.getByRole('heading', { name: 'Einkaufsliste' })).toBeHidden()
   await expect(page.getByText('Spruch des Tages')).toBeHidden()

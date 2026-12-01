@@ -20,12 +20,19 @@ export const authApi = {
   account: () => request<CurrentUser>('/account'),
   updateAccount: (displayName: string) =>
     request<CurrentUser>('/account', { method: 'PATCH', csrf: true, body: { displayName } }),
-  changePassword: (payload: {
+  changePassword: async (payload: {
     currentPassword: string
     newPassword: string
     passwordConfirmation: string
-  }) =>
-    request<CurrentUser>('/account/change-password', { method: 'POST', csrf: true, body: payload }),
+  }) => {
+    const user = await request<CurrentUser>('/account/change-password', {
+      method: 'POST',
+      csrf: true,
+      body: payload,
+    })
+    clearCsrfToken()
+    return user
+  },
   revokeOtherSessions: () =>
     request<{ message: string }>('/account/revoke-other-sessions', { method: 'POST', csrf: true }),
   users: () => request<AdminUser[]>('/admin/users'),

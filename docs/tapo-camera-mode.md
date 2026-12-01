@@ -28,15 +28,16 @@ camera through that route. No router port forwarding and no camera port are requ
 Progressive MP4 is used because Chromium can decode the camera's H.264 track natively and receive it
 through the existing authenticated dashboard HTTP connection. This avoids a separate WebRTC media
 socket and a direct browser route to a private VPS candidate. The tile becomes live only after the
-video element actually starts playing. Initial playback failures and persistent stalls trigger an
-automatic reconnect with an exponential delay.
+video element actually starts playing. Initial playback failures, ended streams, and frozen video
+trigger an automatic reconnect with an exponential delay. The shared camera mode stays active until
+someone selects **Kamera beenden** on the dashboard or in its settings. Stopping the mode closes the
+video connection and cancels retries.
 
 ## Protected production configuration
 
 The VPS file `/docker/kitchen-dashboard/.env` is root-owned with mode `0600`. It must contain:
 
 ```text
-CAMERA_MODE_TIMEOUT_MINUTES=15
 CAMERA_STREAM_URL=/camera-stream/api/stream.mp4?src=tapo
 TAPO_CAMERA_STREAM=rtsp://URL_ENCODED_USERNAME:URL_ENCODED_PASSWORD@192.168.178.72:554/stream1
 ```
@@ -96,9 +97,10 @@ Dashboard unhealthy.
    rejected.
 4. Log in on the Raspberry Pi dashboard, activate **Kamera** from settings, and confirm one decoded
    live video tile appears while the calendar remains mounted.
-5. Power off or disconnect the camera, verify the error state, then restore it and confirm the stream
-   reconnects automatically without reloading the dashboard.
-6. Stop camera mode from the card and from settings; confirm the previous dashboard region returns.
+5. Leave the stream running for more than 15 minutes. Power off or disconnect the camera, verify the
+   error state, then restore it and confirm the stream reconnects without reloading the dashboard.
+6. Stop camera mode from the card and from phone settings, including during a reconnect. Confirm the
+   previous dashboard region returns and retries stop.
 7. Repeat activation/deactivation and confirm only one MP4 stream request remains at a time.
 8. Restart the relevant Kitchen Dashboard service and verify the stream route persists without
    changing any other VPS project or Raspberry Pi route.

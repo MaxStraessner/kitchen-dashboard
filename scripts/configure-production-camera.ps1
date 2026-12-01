@@ -53,7 +53,6 @@ if len(parts) != 3 or parts[-1] != b"":
 username = urllib.parse.quote(parts[0].decode(), safe="")
 password = urllib.parse.quote(parts[1].decode(), safe="")
 updates = {
-    "CAMERA_MODE_TIMEOUT_MINUTES": "15",
     "CAMERA_STREAM_URL": "/camera-stream/api/stream.mp4?src=tapo",
     "TAPO_CAMERA_STREAM": f"rtsp://{username}:{password}@192.168.178.72:554/stream1",
 }

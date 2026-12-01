@@ -46,7 +46,6 @@ class Settings(BaseSettings):
     bring_request_timeout_seconds: float = Field(default=15, ge=3, le=60)
     bring_active_sync_seconds: int = Field(default=90, ge=90, le=900)
     bring_idle_sync_seconds: int = Field(default=600, ge=600, le=3600)
-    camera_mode_timeout_minutes: int = Field(default=15, ge=1, le=120)
     camera_stream_url: str = Field(
         default="/camera-stream/api/stream.mp4?src=tapo",
         max_length=240,
