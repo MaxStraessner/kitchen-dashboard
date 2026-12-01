@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 
@@ -76,7 +76,7 @@ function mockApplication(initialCamera: CameraModeStatus) {
     if (url.endsWith('/camera/activate') && init?.method === 'POST') {
       camera = {
         active: true,
-        expiresAt: '2026-08-22T12:15:00Z',
+        expiresAt: null,
         streamUrl: '/camera-stream/api/stream.mp4?src=tapo',
         revision: camera.revision + 1,
       }
@@ -139,9 +139,15 @@ function cameraEventSource(): EventSourceMock {
 beforeEach(() => {
   EventSourceMock.instances = []
   vi.stubGlobal('EventSource', EventSourceMock)
+  vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => undefined)
 })
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  cleanup()
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+  vi.useRealTimers()
+})
 
 test('SSE switches only the lower dashboard region and preserves its mounted data', async () => {
   const application = mockApplication({
@@ -159,7 +165,7 @@ test('SSE switches only the lower dashboard region and preserves its mounted dat
   const activeEvent: CameraModeEvent = {
     type: 'camera_mode_changed',
     active: true,
-    expiresAt: '2026-08-22T12:15:00Z',
+    expiresAt: null,
     streamUrl: '/camera-stream/api/stream.mp4?src=tapo',
     revision: 1,
   }
@@ -183,6 +189,8 @@ test('SSE switches only the lower dashboard region and preserves its mounted dat
     }),
   )
   await waitFor(() => expect(screen.queryByLabelText('Tapo Live Stream')).not.toBeInTheDocument())
+  act(() => cameraEventSource().emit('camera_mode_changed', activeEvent))
+  expect(screen.queryByLabelText('Tapo Live Stream')).not.toBeInTheDocument()
   expect(screen.getByText('Küche putzen')).toBeVisible()
   expect(screen.getByText('Spruch des Tages')).toBeVisible()
   expect(application.taskRequests()).toBe(1)
@@ -211,7 +219,7 @@ test('mobile settings camera control activates with one button press', async () 
 test('dashboard stop button closes camera mode and restores the normal region', async () => {
   mockApplication({
     active: true,
-    expiresAt: '2026-08-22T12:15:00Z',
+    expiresAt: null,
     streamUrl: '/camera-stream/api/stream.mp4?src=tapo',
     revision: 1,
   })
@@ -229,7 +237,7 @@ test('dashboard stop button closes camera mode and restores the normal region', 
   const activeEvent: CameraModeEvent = {
     type: 'camera_mode_changed',
     active: true,
-    expiresAt: '2026-08-22T12:30:00Z',
+    expiresAt: null,
     streamUrl: '/camera-stream/api/stream.mp4?src=tapo',
     revision: 3,
   }
@@ -249,7 +257,8 @@ test('dashboard stop button closes camera mode and restores the normal region', 
   expect(screen.getByText('Küche putzen')).toBeVisible()
 })
 
-test('camera stream reconnects automatically after playback fails', async () => {
+test.each(['error', 'ended'] as const)('camera stream reconnects after %s', (event) => {
+  vi.useFakeTimers()
   render(
     <CameraStreamCard
       streamUrl="/camera-stream/api/stream.mp4?src=tapo"
@@ -260,13 +269,57 @@ test('camera stream reconnects automatically after playback fails', async () => 
   const camera = screen.getByLabelText('Tapo Live Stream')
   const firstVideo = camera.querySelector('video') as HTMLVideoElement
   expect(firstVideo).toHaveAttribute('src', '/camera-stream/api/stream.mp4?src=tapo')
-  fireEvent.error(firstVideo)
-  expect(await screen.findByText('Kamera momentan nicht erreichbar')).toBeVisible()
-  await waitFor(() => expect(camera.querySelector('video')).not.toBe(firstVideo), {
-    timeout: 2_000,
+  if (event === 'ended') fireEvent.playing(firstVideo)
+  fireEvent[event](firstVideo)
+  expect(screen.getByText('Kamera momentan nicht erreichbar')).toBeVisible()
+  act(() => {
+    vi.advanceTimersByTime(1_000)
   })
   const secondVideo = camera.querySelector('video') as HTMLVideoElement
-  expect(await screen.findByText('Kamera wird verbunden')).toBeVisible()
+  expect(secondVideo).not.toBe(firstVideo)
+  expect(firstVideo).not.toHaveAttribute('src')
+  expect(secondVideo).toHaveAttribute('src', '/camera-stream/api/stream.mp4?src=tapo')
+  expect(screen.getByText('Kamera wird verbunden')).toBeVisible()
   fireEvent.playing(secondVideo)
-  await waitFor(() => expect(screen.queryByText('Kamera wird verbunden')).not.toBeInTheDocument())
+  expect(screen.queryByText('Kamera wird verbunden')).not.toBeInTheDocument()
+})
+
+test('frozen video schedules a reconnect that is cancelled when the mode stops', () => {
+  vi.useFakeTimers({
+    toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'performance'],
+  })
+  const { unmount } = render(
+    <CameraStreamCard
+      streamUrl="/camera-stream/api/stream.mp4?src=tapo"
+      onDeactivate={() => Promise.resolve()}
+    />,
+  )
+  const video = screen.getByLabelText('Tapo Live Stream').querySelector('video') as HTMLVideoElement
+  let frames = 10
+  Object.defineProperty(video, 'getVideoPlaybackQuality', {
+    value: () => ({ totalVideoFrames: frames, droppedVideoFrames: 0 }),
+  })
+
+  fireEvent.playing(video)
+  act(() => {
+    vi.advanceTimersByTime(7_000)
+  })
+  frames += 1
+  act(() => {
+    vi.advanceTimersByTime(1_000)
+  })
+  expect(screen.getByText('LIVE')).toBeVisible()
+
+  // Media time and buffering can still advance after the picture freezes.
+  video.currentTime = 9
+  fireEvent.progress(video)
+  act(() => {
+    vi.advanceTimersByTime(8_000)
+  })
+  expect(screen.getByText('Kamera momentan nicht erreichbar')).toBeVisible()
+  expect(vi.getTimerCount()).toBe(1)
+
+  unmount()
+  expect(video).not.toHaveAttribute('src')
+  expect(vi.getTimerCount()).toBe(0)
 })

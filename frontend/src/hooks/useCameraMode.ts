@@ -31,7 +31,7 @@ export function useCameraMode(): CameraModeState {
   const [error, setError] = useState('')
 
   const applyStatus = useCallback((next: CameraModeStatus) => {
-    setStatus(next)
+    setStatus((current) => (next.revision < current.revision ? current : next))
     setLoading(false)
     setError('')
   }, [])

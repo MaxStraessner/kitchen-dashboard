@@ -16,6 +16,7 @@ import { Link } from 'react-router-dom'
 import { authApi } from '../auth/AuthApiClient'
 import { useAuth } from '../auth/AuthProvider'
 import type { AdminUser, Role } from '../auth/types'
+import { ModalDialog } from '../components/ModalDialog'
 import { ApiError } from '../services/api'
 
 const emptyForm = {
@@ -33,7 +34,6 @@ export function UsersPage() {
   const [editing, setEditing] = useState<AdminUser | null>(null)
   const [editForm, setEditForm] = useState({ displayName: '', username: '' })
   const [resetTarget, setResetTarget] = useState<AdminUser | null>(null)
-  const [resetForm, setResetForm] = useState({ password: '', passwordConfirmation: '' })
   const [form, setForm] = useState(emptyForm)
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
@@ -79,27 +79,6 @@ export function UsersPage() {
       await load()
     } catch (reason) {
       setError(reason instanceof ApiError ? reason.message : 'Änderung fehlgeschlagen.')
-    }
-  }
-  async function reset(event: FormEvent) {
-    event.preventDefault()
-    if (!resetTarget) return
-    if (resetForm.password !== resetForm.passwordConfirmation)
-      return setError('Die Passwörter stimmen nicht überein.')
-    try {
-      await authApi.resetPassword(
-        resetTarget.id,
-        resetForm.password,
-        resetForm.passwordConfirmation,
-      )
-      setMessage('Vorläufiges Passwort wurde gesetzt.')
-      setResetTarget(null)
-      setResetForm({ password: '', passwordConfirmation: '' })
-      await load()
-    } catch (reason) {
-      setError(
-        reason instanceof ApiError ? reason.message : 'Passwort konnte nicht zurückgesetzt werden.',
-      )
     }
   }
   async function remove(user: AdminUser) {
@@ -355,53 +334,133 @@ export function UsersPage() {
         </div>
       )}
       {resetTarget && (
-        <div className="sheet-backdrop">
-          <form className="user-dialog" onSubmit={(event) => void reset(event)}>
-            <header>
-              <div>
-                <p className="auth-eyebrow">Passwort zurücksetzen</p>
-                <h2>{resetTarget.displayName}</h2>
-              </div>
-              <button
-                type="button"
-                aria-label="Zurücksetzen schließen"
-                onClick={() => setResetTarget(null)}
-              >
-                <X />
-              </button>
-            </header>
-            <label>
-              Vorläufiges Passwort
-              <input
-                required
-                minLength={12}
-                maxLength={128}
-                type="password"
-                value={resetForm.password}
-                onChange={(event) => setResetForm({ ...resetForm, password: event.target.value })}
-              />
-            </label>
-            <label>
-              Passwort bestätigen
-              <input
-                required
-                minLength={12}
-                maxLength={128}
-                type="password"
-                value={resetForm.passwordConfirmation}
-                onChange={(event) =>
-                  setResetForm({ ...resetForm, passwordConfirmation: event.target.value })
-                }
-              />
-            </label>
-            <p className="auth-hint">
-              Alle bestehenden Sitzungen werden widerrufen. Das Passwort muss bei der nächsten
-              Anmeldung geändert werden.
-            </p>
-            <button className="primary-button">Vorläufiges Passwort setzen</button>
-          </form>
-        </div>
+        <PasswordResetDialog
+          user={resetTarget}
+          onClose={(saved) => {
+            setResetTarget(null)
+            if (saved) {
+              setError('')
+              setMessage(`Vorläufiges Passwort für ${resetTarget.displayName} wurde gesetzt.`)
+              void load()
+            }
+          }}
+        />
       )}
     </main>
+  )
+}
+
+function PasswordResetDialog({
+  user,
+  onClose,
+}: {
+  user: AdminUser
+  onClose: (saved: boolean) => void
+}) {
+  const [password, setPassword] = useState('')
+  const [confirmation, setConfirmation] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [saved, setSaved] = useState(false)
+  const [error, setError] = useState('')
+
+  function generate() {
+    const bytes = crypto.getRandomValues(new Uint8Array(12))
+    const next = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
+    setPassword(next)
+    setConfirmation(next)
+    setError('')
+  }
+
+  async function reset(event: FormEvent) {
+    event.preventDefault()
+    if (saving || saved) return
+    if (password !== confirmation) return setError('Die Passwörter stimmen nicht überein.')
+    setSaving(true)
+    setError('')
+    try {
+      await authApi.resetPassword(user.id, password, confirmation)
+      setSaved(true)
+      setConfirmation('')
+    } catch (reason) {
+      setError(
+        reason instanceof ApiError ? reason.message : 'Passwort konnte nicht zurückgesetzt werden.',
+      )
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <ModalDialog
+      title={`Passwort für ${user.displayName}`}
+      className="user-dialog"
+      onClose={() => {
+        if (!saving) onClose(saved)
+      }}
+    >
+      {saved ? (
+        <>
+          <p>
+            Gib dieses Passwort mit dem Anmeldenamen <strong>{user.username}</strong> weiter. Es
+            wird nur hier angezeigt. Bei der nächsten Anmeldung wird ein eigenes Passwort
+            festgelegt.
+          </p>
+          <label>
+            Neues vorläufiges Passwort
+            <input readOnly value={password} onFocus={(event) => event.target.select()} />
+          </label>
+          <button className="primary-button" onClick={() => onClose(true)}>
+            Fertig
+          </button>
+        </>
+      ) : (
+        <form className="password-reset-form" onSubmit={(event) => void reset(event)}>
+          <p>
+            Für @{user.username} kannst du ein vorläufiges Passwort vergeben. Nach dem Speichern
+            kannst du es ablesen oder kopieren.
+          </p>
+          <button className="quiet-button" type="button" disabled={saving} onClick={generate}>
+            Passwort generieren
+          </button>
+          <label>
+            Vorläufiges Passwort
+            <input
+              required
+              minLength={12}
+              maxLength={128}
+              type="password"
+              autoComplete="new-password"
+              disabled={saving}
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+            />
+          </label>
+          <label>
+            Passwort bestätigen
+            <input
+              required
+              minLength={12}
+              maxLength={128}
+              type="password"
+              autoComplete="new-password"
+              disabled={saving}
+              value={confirmation}
+              onChange={(event) => setConfirmation(event.target.value)}
+            />
+          </label>
+          <p className="auth-hint">
+            Beim Zurücksetzen werden alle Sitzungen dieses Kontos beendet.
+          </p>
+          {error && (
+            <p className="form-error" role="alert">
+              {error}
+            </p>
+          )}
+          <button className="primary-button" disabled={saving}>
+            Vorläufiges Passwort setzen
+          </button>
+        </form>
+      )}
+    </ModalDialog>
   )
 }

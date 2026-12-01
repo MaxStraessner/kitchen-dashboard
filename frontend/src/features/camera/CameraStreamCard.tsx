@@ -10,6 +10,17 @@ interface CameraStreamCardProps {
 
 type StreamState = 'connecting' | 'live' | 'error'
 
+const connectTimeoutMs = 15_000
+const freezeTimeoutMs = 8_000
+
+function playbackPosition(video: {
+  currentTime: number
+  getVideoPlaybackQuality?: () => VideoPlaybackQuality
+}) {
+  const quality = video.getVideoPlaybackQuality?.()
+  return quality ? quality.totalVideoFrames - quality.droppedVideoFrames : video.currentTime
+}
+
 export function CameraStreamCard({ streamUrl, onDeactivate }: CameraStreamCardProps) {
   const videoRef = useRef<HTMLVideoElement>(null)
   const retryDelayRef = useRef(1_000)
@@ -17,8 +28,11 @@ export function CameraStreamCard({ streamUrl, onDeactivate }: CameraStreamCardPr
   const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
-    const video = videoRef.current
-    let stalledTimeout: number | undefined
+    const element = videoRef.current
+    if (!element) return
+    const video = element
+
+    let playbackCheck: number | undefined
     let retryTimeout: number | undefined
     let failed = false
 
@@ -26,7 +40,7 @@ export function CameraStreamCard({ streamUrl, onDeactivate }: CameraStreamCardPr
       if (failed) return
       failed = true
       window.clearTimeout(connectTimeout)
-      window.clearTimeout(stalledTimeout)
+      window.clearInterval(playbackCheck)
       setState('error')
       retryTimeout = window.setTimeout(() => {
         retryDelayRef.current = Math.min(retryDelayRef.current * 2, 30_000)
@@ -35,44 +49,41 @@ export function CameraStreamCard({ streamUrl, onDeactivate }: CameraStreamCardPr
     }
 
     function playing() {
-      failed = false
+      if (failed || playbackCheck !== undefined) return
       window.clearTimeout(connectTimeout)
-      window.clearTimeout(stalledTimeout)
-      window.clearTimeout(retryTimeout)
       retryDelayRef.current = 1_000
       setState('live')
+
+      let lastPosition = playbackPosition(video)
+      let lastAdvance = performance.now()
+      playbackCheck = window.setInterval(() => {
+        const position = playbackPosition(video)
+        const now = performance.now()
+        if (position !== lastPosition) {
+          lastPosition = position
+          lastAdvance = now
+        } else if (now - lastAdvance >= freezeTimeoutMs) {
+          fail()
+        }
+      }, 1_000)
     }
 
-    function waiting() {
-      window.clearTimeout(stalledTimeout)
-      stalledTimeout = window.setTimeout(fail, 5_000)
-    }
-
-    function progressing() {
-      window.clearTimeout(stalledTimeout)
-    }
-
-    const connectTimeout = window.setTimeout(fail, 15_000)
+    const connectTimeout = window.setTimeout(fail, connectTimeoutMs)
     setState('connecting')
-    if (!video) {
-      fail()
-      return () => window.clearTimeout(retryTimeout)
-    }
 
     video.addEventListener('playing', playing)
     video.addEventListener('error', fail)
-    video.addEventListener('stalled', waiting)
-    video.addEventListener('waiting', waiting)
-    video.addEventListener('progress', progressing)
+    video.addEventListener('ended', fail)
+    video.src = streamUrl
     return () => {
       window.clearTimeout(connectTimeout)
-      window.clearTimeout(stalledTimeout)
+      window.clearInterval(playbackCheck)
       window.clearTimeout(retryTimeout)
       video.removeEventListener('playing', playing)
       video.removeEventListener('error', fail)
-      video.removeEventListener('stalled', waiting)
-      video.removeEventListener('waiting', waiting)
-      video.removeEventListener('progress', progressing)
+      video.removeEventListener('ended', fail)
+      video.removeAttribute('src')
+      video.load()
     }
   }, [attempt, streamUrl])
 
@@ -82,7 +93,6 @@ export function CameraStreamCard({ streamUrl, onDeactivate }: CameraStreamCardPr
         key={attempt}
         ref={videoRef}
         className={`camera-video ${state === 'live' ? 'is-visible' : ''}`}
-        src={streamUrl}
         autoPlay
         muted
         playsInline
@@ -90,9 +100,11 @@ export function CameraStreamCard({ streamUrl, onDeactivate }: CameraStreamCardPr
       />
       <div className="camera-card-scrim" aria-hidden="true" />
       <header className="camera-card-header">
-        <span className="live-badge">
-          <i aria-hidden="true" /> LIVE
-        </span>
+        {state === 'live' && (
+          <span className="live-badge">
+            <i aria-hidden="true" /> LIVE
+          </span>
+        )}
         <span>Kamera</span>
       </header>
       {state !== 'live' && (

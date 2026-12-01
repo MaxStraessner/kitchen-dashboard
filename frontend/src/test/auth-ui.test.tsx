@@ -4,7 +4,7 @@ import { MemoryRouter } from 'react-router-dom'
 
 import { App } from '../app/App'
 import { AuthProvider } from '../auth/AuthProvider'
-import type { CurrentUser } from '../auth/types'
+import type { AdminUser, CurrentUser } from '../auth/types'
 import { createFallbackDashboard } from '../services/fallback'
 
 const admin: CurrentUser = {
@@ -42,7 +42,7 @@ function renderAt(path: string) {
   )
 }
 
-function mockState(user: CurrentUser | null, setupRequired = false) {
+function mockState(user: CurrentUser | null, setupRequired = false, users: AdminUser[] = []) {
   vi.stubGlobal(
     'fetch',
     vi.fn((input: string | URL | Request) => {
@@ -53,7 +53,8 @@ function mockState(user: CurrentUser | null, setupRequired = false) {
           user ? response(user) : response({ detail: 'Anmeldung erforderlich.' }, 401),
         )
       if (url.endsWith('/dashboard')) return Promise.resolve(response(createFallbackDashboard()))
-      if (url.endsWith('/admin/users')) return Promise.resolve(response([]))
+      if (url.endsWith('/admin/users')) return Promise.resolve(response(users))
+      if (url.endsWith('/auth/csrf')) return Promise.resolve(response({ csrfToken: 'csrf' }))
       return Promise.resolve(response({}))
     }),
   )
@@ -219,4 +220,29 @@ test('administrator can delete another household profile', async () => {
     expect.stringContaining('/admin/users/u2'),
     expect.objectContaining({ method: 'DELETE' }),
   )
+})
+
+test('admin can hand over the saved temporary password until the dialog closes', async () => {
+  mockState(admin, false, [{ ...member, isActive: true, createdAt: '2026-08-11T00:00:00Z' }])
+  const fetchMock = vi.mocked(fetch)
+  const interaction = userEvent.setup()
+  renderAt('/settings/users')
+  const open = await screen.findByRole('button', { name: 'Passwort zurücksetzen' })
+  await interaction.click(open)
+  await interaction.click(screen.getByRole('button', { name: 'Passwort generieren' }))
+  const generated = screen.getByLabelText<HTMLInputElement>('Vorläufiges Passwort').value
+  expect(generated).toHaveLength(24)
+  await interaction.click(screen.getByRole('button', { name: 'Vorläufiges Passwort setzen' }))
+  expect(await screen.findByLabelText('Neues vorläufiges Passwort')).toHaveValue(generated)
+  expect(fetchMock).toHaveBeenCalledWith(
+    expect.stringContaining('/admin/users/u2/reset-password'),
+    expect.objectContaining({
+      method: 'POST',
+      body: JSON.stringify({ password: generated, passwordConfirmation: generated }),
+    }),
+  )
+  await interaction.click(screen.getByRole('button', { name: 'Fertig' }))
+  expect(screen.queryByDisplayValue(generated)).not.toBeInTheDocument()
+  await interaction.click(open)
+  expect(screen.getByLabelText('Vorläufiges Passwort')).toHaveValue('')
 })

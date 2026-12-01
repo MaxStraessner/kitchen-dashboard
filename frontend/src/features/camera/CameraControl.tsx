@@ -2,16 +2,8 @@ import { Camera, LoaderCircle, Power } from 'lucide-react'
 
 import { useCameraMode } from '../../hooks/useCameraMode'
 
-function activeUntil(expiresAt: string | null): string {
-  if (!expiresAt) return ''
-  return new Intl.DateTimeFormat('de-DE', { hour: '2-digit', minute: '2-digit' }).format(
-    new Date(expiresAt),
-  )
-}
-
 export function CameraControl() {
   const camera = useCameraMode()
-  const until = activeUntil(camera.expiresAt)
 
   return (
     <section
@@ -28,7 +20,7 @@ export function CameraControl() {
             {camera.loading
               ? 'Kamerastatus wird geladen'
               : camera.active
-                ? `Kamera aktiv${until ? ` · bis ${until} Uhr` : ''}`
+                ? 'Kamera aktiv'
                 : 'Kamera nicht aktiv'}
           </p>
           {camera.liveReconnecting && <small>Live-Verbindung wird wiederhergestellt …</small>}
