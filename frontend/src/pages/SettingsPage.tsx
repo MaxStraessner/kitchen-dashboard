@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 
 import { useAuth } from '../auth/AuthProvider'
 import { CameraControl } from '../features/camera/CameraControl'
+import { ControlLink } from './ControlPage'
 
 export function SettingsPage() {
   const auth = useAuth()
@@ -13,13 +14,14 @@ export function SettingsPage() {
   }
   return (
     <main className="settings-page page-shell">
+      <ControlLink />
       <header className="page-header">
         <div>
           <p className="auth-eyebrow">{auth.user?.household.name}</p>
           <h1>Einstellungen</h1>
           <p>Persönlich, übersichtlich und für euren Haushalt.</p>
         </div>
-        <Link className="quiet-button" to="/">
+        <Link className="quiet-button" to="/dashboard">
           <Gauge />
           Dashboard
         </Link>

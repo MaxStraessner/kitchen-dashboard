@@ -121,22 +121,29 @@ export function Agenda({
   events,
   forecast,
   now,
+  startDate,
+  onNavigate,
+  maxDate,
 }: {
   events: CalendarEvent[]
   forecast: WeatherForecastDay[]
   now?: Date
+  startDate?: string
+  onNavigate?: (date: string | null) => void
+  maxDate?: string
 }) {
   const clock = useMinuteClock()
   const today = dateKey(now ?? clock)
   // null follows today; an explicitly selected week remains anchored across midnight.
   const [anchor, setAnchor] = useState<string | null>(null)
   const [selected, setSelected] = useState<string | null>(null)
-  const start = anchor && anchor > today ? anchor : today
+  const start = startDate ?? (anchor && anchor > today ? anchor : today)
+  const navigate = onNavigate ?? setAnchor
   const groups = new Map<string, CalendarEvent[]>()
   let lastDate = addDateDays(today, 34)
   for (const event of events.filter((event) => !event.cancelled)) {
     for (const key of eventDateKeys(event)) {
-      if (key < today) continue
+      if (key < start) continue
       const group = groups.get(key) ?? []
       group.push(event)
       groups.set(key, group)
@@ -151,12 +158,12 @@ export function Agenda({
         <button
           type="button"
           aria-label="Vorherige sieben Tage"
-          disabled={start === today}
-          onClick={() => setAnchor(addDateDays(start, -7))}
+          disabled={start <= today}
+          onClick={() => navigate(addDateDays(start, -7) <= today ? null : addDateDays(start, -7))}
         >
           <ChevronLeft aria-hidden="true" />
         </button>
-        <button type="button" onClick={() => setAnchor(null)}>
+        <button type="button" onClick={() => navigate(null)}>
           Heute
         </button>
         <span>
@@ -166,8 +173,8 @@ export function Agenda({
         <button
           type="button"
           aria-label="Nächste sieben Tage"
-          disabled={addDateDays(start, 7) > lastDate}
-          onClick={() => setAnchor(addDateDays(start, 7))}
+          disabled={addDateDays(start, 7) > (maxDate ?? lastDate)}
+          onClick={() => navigate(addDateDays(start, 7))}
         >
           <ChevronRight aria-hidden="true" />
         </button>

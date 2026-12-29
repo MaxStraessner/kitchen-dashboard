@@ -69,7 +69,6 @@ export function useTasks(): TasksState & {
           error:
             error instanceof Error ? error.message : 'Änderung konnte nicht gespeichert werden.',
         }))
-        await refresh()
         throw error
       }
     },

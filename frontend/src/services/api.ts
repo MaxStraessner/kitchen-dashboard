@@ -3,6 +3,8 @@ import type {
   BringItem,
   BringItemsResponse,
   CameraModeStatus,
+  CalendarSelection,
+  TodoistOverview,
   DashboardResponse,
   Photo,
   PhotoListResponse,
@@ -77,6 +79,29 @@ export function clearCsrfToken() {
 
 export const dashboardApi = {
   getDashboard: (signal?: AbortSignal) => request<DashboardResponse>('/dashboard', { signal }),
+  getDisplay: (signal?: AbortSignal) =>
+    request<CalendarSelection>('/calendar/display', { signal, cache: 'no-store' }),
+  setDisplay: (body: CalendarSelection) =>
+    request<CalendarSelection>('/calendar/display', { method: 'PUT', body, csrf: true }),
+}
+
+export const todoistApi = {
+  overview: () => request<TodoistOverview>('/todoist', { cache: 'no-store' }),
+  start: () => request<{ url: string }>('/todoist/start', { method: 'POST', csrf: true }),
+  finish: (code: string, state: string) =>
+    request<undefined>('/todoist/finish', { method: 'POST', csrf: true, body: { code, state } }),
+  projects: () =>
+    request<{ id: string; name: string }[]>('/todoist/projects', { cache: 'no-store' }),
+  share: (project: string | null) =>
+    request<undefined>('/todoist/project', { method: 'PUT', csrf: true, body: { project } }),
+  disconnect: () => request<undefined>('/todoist', { method: 'DELETE', csrf: true }),
+  create: (title: string) =>
+    request<undefined>('/todoist/tasks', { method: 'POST', csrf: true, body: { title } }),
+  close: (id: string) =>
+    request<undefined>(`/todoist/tasks/${encodeURIComponent(id)}/close`, {
+      method: 'POST',
+      csrf: true,
+    }),
 }
 
 export const tasksApi = {

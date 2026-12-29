@@ -158,6 +158,28 @@ class AuditEvent(Base):
     metadata_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
 
 
+class CalendarDisplay(Base):
+    __tablename__ = "calendar_display"
+
+    household_id: Mapped[str] = mapped_column(
+        ForeignKey("households.id", ondelete="CASCADE"), primary_key=True
+    )
+    view: Mapped[str] = mapped_column(String(12))
+    anchor: Mapped[date | None] = mapped_column(Date)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class TodoistConnection(Base):
+    __tablename__ = "todoist_connections"
+
+    membership_id: Mapped[str] = mapped_column(
+        ForeignKey("household_memberships.id", ondelete="CASCADE"), primary_key=True
+    )
+    credentials: Mapped[str] = mapped_column(Text)
+    project_id: Mapped[str | None] = mapped_column(String(80))
+    project_name: Mapped[str | None] = mapped_column(Text)
+
+
 class Task(Base):
     __tablename__ = "tasks"
 

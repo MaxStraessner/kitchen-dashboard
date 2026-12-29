@@ -1,5 +1,7 @@
 import {
   CheckSquare,
+  CalendarDays,
+  Smartphone,
   Camera,
   Gauge,
   Images,
@@ -52,9 +54,17 @@ export function SettingsMenu() {
               </button>
             </header>
             <nav aria-label="Einstellungsnavigation">
-              <Link to="/" onClick={() => setOpen(false)}>
+              <Link to="/control" onClick={() => setOpen(false)}>
+                <Smartphone />
+                Steuerung
+              </Link>
+              <Link to="/dashboard" onClick={() => setOpen(false)}>
                 <Gauge />
                 Dashboard
+              </Link>
+              <Link to="/calendar" onClick={() => setOpen(false)}>
+                <CalendarDays />
+                Kalender
               </Link>
               <Link to="/settings#camera" onClick={() => setOpen(false)}>
                 <Camera />
@@ -83,12 +93,6 @@ export function SettingsMenu() {
                 </Link>
               )}
             </nav>
-            <div className="future-settings">
-              <span>Spätere Bereiche</span>
-              <button disabled>Kalender</button>
-              <button disabled>Integrationen</button>
-              <button disabled>Anzeige &amp; Geräte</button>
-            </div>
             <button className="logout-button" onClick={() => void signOut()}>
               <LogOut />
               Abmelden

@@ -1,6 +1,7 @@
 import { Navigate, Route, Routes } from 'react-router-dom'
 
 import { DashboardPage } from '../pages/DashboardPage'
+import { ControlPage, CalendarPage, ShoppingPage } from '../pages/ControlPage'
 import { AdminRoute, LoginRoute, ProtectedRoute, SetupRoute } from '../auth/RouteGuards'
 import { AccountPage } from '../pages/AccountPage'
 import { LoginPage } from '../pages/LoginPage'
@@ -34,7 +35,45 @@ export function App() {
         path="/"
         element={
           <ProtectedRoute>
+            {typeof window.matchMedia === 'function' &&
+            window.matchMedia('(max-width: 720px), (pointer: coarse) and (max-height: 500px)')
+              .matches ? (
+              <ControlPage />
+            ) : (
+              <DashboardPage />
+            )}
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/control"
+        element={
+          <ProtectedRoute>
+            <ControlPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/dashboard"
+        element={
+          <ProtectedRoute>
             <DashboardPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/calendar"
+        element={
+          <ProtectedRoute>
+            <CalendarPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/shopping"
+        element={
+          <ProtectedRoute>
+            <ShoppingPage />
           </ProtectedRoute>
         }
       />

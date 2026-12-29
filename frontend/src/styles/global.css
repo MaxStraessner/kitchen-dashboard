@@ -1704,10 +1704,20 @@ button:not(:disabled):active {
 }
 .shopping-grid {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  column-gap: clamp(24px, 3vw, 48px);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: start;
+  grid-auto-rows: minmax(48px, auto);
+  gap: 8px;
   flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-width: thin;
   border-top: 1px solid var(--color-border);
+}
+.shopping-grid:focus-visible {
+  outline: 2px solid var(--color-green);
+  outline-offset: -2px;
 }
 .shopping-item {
   min-height: 36px;
@@ -1715,7 +1725,7 @@ button:not(:disabled):active {
   align-items: center;
   gap: 12px;
   width: 100%;
-  padding: 4px 0;
+  padding: 5px 10px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.045);
   border-top: 0;
   border-right: 0;
@@ -1735,6 +1745,9 @@ button:not(:disabled):active {
 .shopping-item.is-done {
   opacity: 0.48;
 }
+.shopping-item svg {
+  flex: 0 0 auto;
+}
 .shopping-copy {
   min-width: 0;
   display: grid;
@@ -1748,7 +1761,7 @@ button:not(:disabled):active {
 .shopping-empty,
 .shopping-state {
   grid-column: 1 / -1;
-  min-height: 110px;
+  min-height: 48px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -2077,7 +2090,7 @@ button:not(:disabled):active {
     border-top: 1px solid var(--color-border);
   }
   .shopping-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .camera-card {
     min-height: 62vh;
@@ -2261,8 +2274,7 @@ button:not(:disabled):active {
   text-decoration: none;
   grid-column: 1 / -1;
 }
-.task-list,
-.shopping-grid {
+.task-list {
   min-height: 0;
   overflow: hidden;
 }
@@ -2275,29 +2287,6 @@ button:not(:disabled):active {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.shopping-grid {
-  align-content: start;
-  grid-auto-rows: 48px;
-  gap: 8px;
-}
-.shopping-grid > .shopping-item {
-  min-height: 0;
-  height: 48px;
-  padding: 5px 10px;
-}
-.shopping-copy {
-  min-width: 0;
-}
-.shopping-grid .shopping-copy > span,
-.shopping-grid .shopping-copy > small {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.shopping-grid > .preview-more {
-  align-self: start;
-}
 .shopping-notice {
   flex: 0 0 auto;
   margin: 4px 0;
@@ -2307,10 +2296,6 @@ button:not(:disabled):active {
   flex: 0 0 auto;
   margin-top: 8px;
   min-height: 44px;
-}
-.task-list,
-.shopping-grid {
-  flex: 1;
 }
 .calendar-agenda {
   height: 100%;
@@ -2468,17 +2453,6 @@ button:not(:disabled):active {
 .event-description {
   white-space: pre-wrap;
 }
-.shopping-dialog-items {
-  display: grid;
-  gap: 8px;
-}
-.shopping-dialog-items .shopping-item {
-  min-height: 56px;
-}
-.shopping-dialog-items .shopping-copy {
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
 .meal-plan-dialog {
   width: min(1400px, 100%);
   height: calc(100dvh - 40px);
@@ -2509,7 +2483,8 @@ button:not(:disabled):active {
     flex: 0 0 220px;
   }
   .shopping-grid {
-    flex: 0 0 280px;
+    flex: 0 0 auto;
+    overflow: visible;
   }
   .meal-plan-card {
     min-height: 330px;

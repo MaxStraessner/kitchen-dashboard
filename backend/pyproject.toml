@@ -10,6 +10,7 @@ requires-python = ">=3.12,<3.15"
 dependencies = [
   "alembic==1.16.4",
   "bring-api==1.1.2",
+  "cryptography==46.0.7",
   "asyncpg==0.31.0",
   "fastapi==0.119.1",
   "httpx==0.28.1",
@@ -62,7 +63,7 @@ plugins = ["pydantic.mypy"]
 exclude = ["migrations"]
 
 [[tool.mypy.overrides]]
-module = ["icalendar", "recurring_ical_events"]
+module = ["icalendar", "icalendar.*", "recurring_ical_events"]
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
