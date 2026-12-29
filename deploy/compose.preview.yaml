@@ -1,0 +1,56 @@
+# Isolated demo. Do not load production credentials or mount the source tree.
+name: kitchen-dashboard-preview
+services:
+  kitchen-dashboard-web:
+    build: ../frontend
+    ports:
+      - "127.0.0.1:8081:8080"
+    depends_on:
+      kitchen-dashboard-api:
+        condition: service_healthy
+      kitchen-dashboard-camera:
+        condition: service_started
+  kitchen-dashboard-camera:
+    image: alexxit/go2rtc:1.9.14
+    volumes:
+      - ./go2rtc.local.yaml:/config/go2rtc.yaml:ro
+    environment:
+      TAPO_CAMERA_STREAM: ""
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+  kitchen-dashboard-api:
+    build: ../backend
+    command: ["sh", "-c", "alembic upgrade head && uvicorn app.main:app --no-access-log --host 0.0.0.0 --port 8000"]
+    environment:
+      APP_ENV: development
+      DATABASE_URL: postgresql+asyncpg://preview:${PREVIEW_DB_PASSWORD:?missing preview password}@db:5432/preview
+      AUTH_ALLOWED_ORIGINS: http://localhost:8081,http://127.0.0.1:8081
+      TODOIST_ENCRYPTION_KEY: ${PREVIEW_TODOIST_KEY:?missing preview key}
+      MEDIA_ROOT: /data/media
+    volumes:
+      - media:/data/media
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health', timeout=2)"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+  db:
+    image: postgres:17.6-alpine
+    environment:
+      POSTGRES_DB: preview
+      POSTGRES_USER: preview
+      POSTGRES_PASSWORD: ${PREVIEW_DB_PASSWORD:?missing preview password}
+    volumes:
+      - postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U preview -d preview"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+volumes:
+  postgres:
+  media:

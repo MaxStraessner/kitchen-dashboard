@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import asyncio
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import delete, select, text, update
@@ -22,6 +22,17 @@ from app.services.demo import demo_calendar
 
 _calendar_refresh_lock = asyncio.Lock()
 _calendar_advisory_lock_id = 6_261_341_325
+
+
+def calendar_window(now: datetime, timezone: str) -> tuple[datetime, datetime]:
+    """Three full local months plus the partial weeks on either edge."""
+    zone = ZoneInfo(timezone)
+    first = now.astimezone(zone).date().replace(day=1)
+    after = date(first.year + (first.month + 2) // 12, (first.month + 2) % 12 + 1, 1)
+    return (
+        datetime.combine(first - timedelta(days=6), time.min, zone),
+        datetime.combine(after + timedelta(days=6), time.min, zone),
+    )
 
 
 def _event_to_model(event: CalendarEventSchema, refreshed_at: datetime) -> CalendarEvent:
@@ -125,8 +136,7 @@ class CalendarService:
             statuses = await self._status_map(session)
             due_sources = [source for source in sources if not source_is_fresh(source, statuses)]
             if due_sources:
-                window_start = now - timedelta(hours=3)
-                window_end = now + timedelta(weeks=5, days=1)
+                window_start, window_end = calendar_window(now, self.settings.app_timezone)
                 results = await asyncio.gather(
                     *[
                         self.provider.fetch(
@@ -191,14 +201,17 @@ class CalendarService:
         statuses: dict[str, CalendarSourceStatus],
         now: datetime,
     ) -> CalendarEventsResponse:
-        window_start = now - timedelta(hours=3)
-        window_end = now + timedelta(weeks=5, days=1)
+        window_start, window_end = calendar_window(now, self.settings.app_timezone)
         date_start = window_start.date()
         date_end = window_end.date()
+        window_start = window_start.astimezone(UTC)
+        window_end = window_end.astimezone(UTC)
+        configured = {source.id for source in self.settings.calendar_sources}
         statement = (
             select(CalendarEvent)
             .where(
                 CalendarEvent.cancelled.is_(False),
+                CalendarEvent.source_id.in_(configured),
                 (
                     (CalendarEvent.all_day.is_(False) & (CalendarEvent.end_at >= window_start))
                     | (CalendarEvent.all_day.is_(True) & (CalendarEvent.end_date >= date_start))
@@ -211,7 +224,6 @@ class CalendarService:
             .order_by(CalendarEvent.start_date, CalendarEvent.start_at, CalendarEvent.title)
         )
         models = (await session.scalars(statement)).all()
-        configured = {source.id for source in self.settings.calendar_sources}
         source_schemas = [
             CalendarSourceSchema(
                 id=status.source_id,

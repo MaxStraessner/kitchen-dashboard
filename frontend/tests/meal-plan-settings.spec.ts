@@ -134,7 +134,7 @@ for (const role of ['member', 'admin'] as const) {
         path: 'tests/artifacts/meal-plan-settings-smartphone.png',
         fullPage: true,
       })
-    await page.goto('/')
+    await page.goto('/dashboard')
     await expect(page.getByAltText('Aktueller Essensplan')).toBeVisible()
     await expect(page.locator('.meal-plan-card input[type="file"]')).toHaveCount(0)
     await expect(
@@ -216,7 +216,7 @@ test('dashboard uses the full-resolution raster for wide meal plans and enlargem
     { width: 390, height: 844 },
   ]) {
     await page.setViewportSize(viewport)
-    await page.goto('/')
+    await page.goto('/dashboard')
     const preview = page.getByAltText('Aktueller Essensplan')
     await expect
       .poll(() => preview.evaluate((node) => (node as HTMLImageElement).naturalWidth))

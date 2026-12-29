@@ -3,15 +3,19 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from hashlib import sha256
+from threading import Lock
 from typing import Any
 from zoneinfo import ZoneInfo
 
 import httpx
 import recurring_ical_events
 from icalendar import Calendar
+from icalendar.timezone import tzp
 
 from app.core.config import CalendarSourceConfig
 from app.schemas.calendar import CalendarEventSchema
+
+_parse_lock = Lock()
 
 
 def _decoded(component: Any, key: str) -> Any:
@@ -98,8 +102,16 @@ def parse_ics(
     window_end: datetime,
     timezone: str,
 ) -> list[CalendarEventSchema]:
-    calendar = Calendar.from_ical(body)
-    components = recurring_ical_events.of(calendar).between(window_start, window_end)
+    # icalendar 6 caches the first definition of a custom TZID process-wide.
+    # Outlook can reuse "Customized Time Zone" across feeds and feed revisions.
+    # Keep both decoding and recurrence expansion inside the same isolated scope.
+    with _parse_lock:
+        tzp.use_default()
+        try:
+            calendar = Calendar.from_ical(body)
+            components = recurring_ical_events.of(calendar).between(window_start, window_end)
+        finally:
+            tzp.use_default()
     normalized: dict[str, CalendarEventSchema] = {}
     for component in components:
         try:

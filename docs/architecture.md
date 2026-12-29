@@ -10,7 +10,7 @@ This foundation is a modular monorepo without premature service distribution. Re
 
 The portrait kiosk (at least 900 CSS pixels wide and 1500 high) has five viewport-bound grid bands: top cards 16%, calendar 42%, meal plan 18%, tasks/shopping 14%, and information 10%, after padding and gaps. The primary target is 1440 × 2560 at 100% browser zoom. Content never increases a band's height, including long shopping lists. Smaller or landscape viewports use natural document scrolling. Dialogs are portalled outside the grid.
 
-The agenda shows seven consecutive, equal-height days with bounded previews, measured using ResizeObserver. All events remain available in day dialogs and subsequent seven-day pages. Navigation covers at least five weeks and any additional returned event dates. Existing Berlin-local dates, source colors, all-day sorting and recurrence normalization are retained. Task previews link to existing management; the full shopping dialog shares the original Bring hook and mutations. Camera mode replaces the three lower bands while keeping their state mounted.
+The agenda shows seven consecutive, equal-height days with bounded previews, measured using ResizeObserver. All events remain available in day dialogs and subsequent seven-day pages. Navigation covers at least five weeks and any additional returned event dates. Existing Berlin-local dates, source colors, all-day sorting and recurrence normalization are retained. Task previews link to existing management. The shopping card renders all open Bring items and scrolls inside the card in kiosk mode. Camera mode replaces the three lower bands while keeping their state mounted.
 
 On initial load, local fallback content preserves the composition. A successful API request atomically replaces it. On failure, the UI retains the composed view and adds one quiet offline status.
 
@@ -55,7 +55,11 @@ Dashboard request
             └─ failure → retain that source cache as stale
 ```
 
-Defaults are 15 minutes. Calendar processing is limited to a three-hour lookback and five weeks plus one day ahead. This supports currently running and multiday events without unbounded history.
+Weather refreshes every 15 minutes by default, calendar sources every minute. Calendar processing covers the current Berlin month and the following two months, with six days of padding on each side for weeks across month boundaries. The same range applies to imports and database reads. Disabled sources are excluded even if cached rows still exist.
+
+Household calendar controls persist in `calendar_display`. Clients poll every four seconds while visible. A manual date expires on the next local day while the selected view persists. The dedicated controller previews a change before sending it. The dashboard applies touch changes directly.
+
+Each `todoist_connections` row belongs to one household membership. The server encrypts the OAuth client credentials, temporary session-bound state, verifier and tokens with a separate Fernet key. The household sees open task titles and the member display name only after project selection. Only the owner can list projects, share, add or close tasks in that connection. A reset by an administrator removes the link. Ordinary local tasks work independently of Todoist. See [preview notes](mobile-preview.md).
 
 ## Calendar normalization
 
@@ -93,4 +97,4 @@ Visible clients refresh metadata every eight seconds and on focus/visibility res
 
 The protected frontend route `/settings/meal-plan` reuses the existing `useMealPlan`, API and image dialog. Settings menu and overview contain its own entry next to photos. Only that page owns upload/replacement/deletion controls; the dashboard card is read-only. The wide dashboard card uses the full display image (`imageUrl`), as do settings and enlargement: upscaling the 480-pixel thumbnail would blur text. Existing stored plans benefit without re-uploading. No API, persistence, permission or database migration changes are required.
 
-Calendar-specific `calculateAgendaLayout` and `useAgendaPreviewLayout` choose the largest fitting density from 17/16/14 px based on measured content size and event count. Returned CSS variables set the same row height and column count used by capacity calculation. The shared task/shopping preview hook is unchanged. Removing the fixed 700 px child height prevents clipping of late days inside shorter computer calendars. Docker-only polling keeps the existing Windows bind mount current.
+Calendar-specific `calculateAgendaLayout` and `useAgendaPreviewLayout` choose the largest fitting density from 17/16/14 px based on measured content size and event count. Returned CSS variables set the same row height and column count used by capacity calculation. Removing the fixed 700 px child height prevents clipping of late days inside shorter computer calendars. Docker-only polling keeps the existing Windows bind mount current.

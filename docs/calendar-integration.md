@@ -23,9 +23,11 @@ Only FastAPI downloads feeds. URLs are never returned by `/calendar/events`, `/c
 
 ## Refresh and failure behavior
 
-Each configured source is refreshed at most once per cache interval (15 minutes by default). Refreshes run independently. A successful refresh replaces only that source’s bounded normalized window. A failed refresh keeps its last successful rows, marks them stale, and does not block other sources. PostgreSQL persistence makes cached events available after process restarts.
+Each configured source is refreshed at most once per cache interval (60 seconds by default). Refreshes run independently. A successful refresh replaces only that source’s bounded normalized window. A failed refresh keeps its last successful rows, marks them stale, and does not block other sources. PostgreSQL persistence makes cached events available after process restarts.
 
 ## Recurrence, dates, and zones
+
+Outlook can reuse a custom TZID across different calendar definitions. The parser resets the icalendar timezone provider under a process lock for each synchronous decode and recurrence expansion. This prevents a previous feed or an earlier revision from supplying the wrong offset. The regression test uses the same custom identifier first at UTC−8 and then at UTC+1. A previously incorrect cached event is replaced on the next successful import.
 
 Recurring rules are expanded only for the relevant display window. EXDATE omissions and RECURRENCE-ID moved exceptions are applied. Cancelled instances are excluded. Timed events are normalized as aware instants and shown in `Europe/Berlin`, including summer/winter transitions. All-day events remain local dates, so they cannot move to the previous day through UTC conversion. ICS exclusive end dates preserve multi-day spans.
 

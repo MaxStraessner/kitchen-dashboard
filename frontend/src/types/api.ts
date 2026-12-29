@@ -67,6 +67,21 @@ export interface CalendarResponse {
   meta: ProviderMeta
 }
 
+export type CalendarView = 'day' | 'week' | 'month' | 'agenda'
+export interface CalendarSelection {
+  view: CalendarView
+  anchor: string | null
+}
+
+export interface TodoistOverview {
+  enabled: boolean
+  connected: boolean
+  writable: boolean
+  project: string | null
+  tasks: { id: string; title: string; owner: string; editable: boolean }[]
+  unavailable: boolean
+}
+
 export interface DashboardResponse {
   weather: WeatherResponse
   calendar: CalendarResponse

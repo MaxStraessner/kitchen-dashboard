@@ -4,6 +4,8 @@ import type { FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 
 import { Card } from '../components/Card'
+import { TodoistPanel } from '../features/todo-preview/TodoistPanel'
+import { ControlLink } from './ControlPage'
 import { useTasks } from '../hooks/useTasks'
 
 export function TasksPage() {
@@ -21,6 +23,8 @@ export function TasksPage() {
     try {
       await taskState.create(value)
       setTitle('')
+    } catch {
+      // Keep the draft and show the request error from useTasks.
     } finally {
       setPending(null)
     }
@@ -31,6 +35,8 @@ export function TasksPage() {
     setPending(id)
     try {
       await action()
+    } catch {
+      // useTasks exposes the error for this page.
     } finally {
       setPending(null)
     }
@@ -38,6 +44,7 @@ export function TasksPage() {
 
   return (
     <main className="page-shell">
+      <ControlLink />
       <header className="page-header">
         <div>
           <p className="auth-eyebrow">Gemeinsamer Haushalt</p>
@@ -48,8 +55,9 @@ export function TasksPage() {
           Einstellungen
         </Link>
       </header>
+      <TodoistPanel />
       <Card className="tasks-manager-card" aria-labelledby="tasks-manager-title">
-        <h2 id="tasks-manager-title">Offene Aufgaben</h2>
+        <h2 id="tasks-manager-title">Haushaltsaufgaben</h2>
         <form className="task-add-form" onSubmit={(event) => void addTask(event)}>
           <input
             aria-label="Neue Aufgabe"

@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.auth.dependencies import AuthContext, administrator, valid_csrf
 from app.auth.passwords import hash_password
 from app.core.time import utc_now
-from app.database.models import HouseholdMembership, User
+from app.database.models import HouseholdMembership, TodoistConnection, User
 from app.database.session import get_session
 from app.schemas.auth import (
     AdminUserCreate,
@@ -19,6 +19,7 @@ from app.schemas.auth import (
     ResetPasswordRequest,
 )
 from app.services.authentication_service import add_audit, normalize_username, revoke_sessions
+from app.services.todoist import invalidate
 
 router = APIRouter(prefix="/admin/users", tags=["admin users"])
 
@@ -250,7 +251,13 @@ async def reset_password(
 ) -> MessageResponse:
     if auth.membership.role != "admin":
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Administratorrechte erforderlich.")
-    user, _ = await load_user(database, auth.household.id, user_id)
+    user, membership = await load_user(database, auth.household.id, user_id)
+    # An administrator-issued temporary password must never grant the new
+    # holder access to the prior user's private Todoist projects.
+    link = await database.get(TodoistConnection, membership.id, with_for_update=True)
+    if link:
+        await database.delete(link)
+        invalidate(membership.id)
     user.password_hash = hash_password(payload.password)
     user.must_change_password = True
     user.password_changed_at = utc_now()

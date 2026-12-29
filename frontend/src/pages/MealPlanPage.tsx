@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom'
 import { ModalDialog } from '../components/ModalDialog'
 import { MealPlanDialog } from '../features/meal-plan/MealPlanDialog'
 import { useMealPlan } from '../hooks/useMealPlan'
+import { ControlLink } from './ControlPage'
 
 const uploadedAt = new Intl.DateTimeFormat('de-DE', { dateStyle: 'medium', timeStyle: 'short' })
 
@@ -15,6 +16,7 @@ export function MealPlanPage() {
   const [confirmDelete, setConfirmDelete] = useState(false)
   return (
     <main className="page-shell">
+      <ControlLink />
       <header className="page-header">
         <div>
           <p className="auth-eyebrow">Gemeinsamer Haushalt</p>

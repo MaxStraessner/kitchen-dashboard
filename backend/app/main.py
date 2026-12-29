@@ -3,10 +3,11 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from starlette.responses import Response
+from starlette.responses import JSONResponse, Response
 
 from app.api.v1.router import router
 from app.core.config import get_settings
+from app.providers.todoist import TodoistError
 from app.services.bring import get_bring_service
 
 settings = get_settings()
@@ -34,6 +35,11 @@ app.add_middleware(
     allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"],
     allow_headers=["Accept", "Content-Type", "X-CSRF-Token"],
 )
+
+
+@app.exception_handler(TodoistError)
+async def todoist_error(_: Request, error: TodoistError) -> JSONResponse:
+    return JSONResponse({"detail": str(error)}, status_code=502)
 
 
 @app.middleware("http")

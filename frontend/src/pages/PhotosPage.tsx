@@ -2,6 +2,7 @@ import { ImageOff, ImagePlus, Images, Trash2, UploadCloud } from 'lucide-react'
 import { useRef, useState } from 'react'
 import type { ChangeEvent } from 'react'
 import { Link } from 'react-router-dom'
+import { ControlLink } from './ControlPage'
 
 import { useAuth } from '../auth/AuthProvider'
 import { usePhotos } from '../hooks/usePhotos'
@@ -105,6 +106,7 @@ export function PhotosPage() {
 
   return (
     <main className="page-shell">
+      <ControlLink />
       <header className="page-header">
         <div>
           <p className="auth-eyebrow">Gemeinsamer Haushalt</p>

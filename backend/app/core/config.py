@@ -39,6 +39,7 @@ class Settings(BaseSettings):
     weather_cache_ttl_seconds: int = Field(default=900, ge=600, le=1800)
     calendar_cache_ttl_seconds: int = Field(default=60, ge=30, le=3600)
     calendar_sources_json: str = "[]"
+    todoist_encryption_key: str = ""
     bring_enabled: bool = False
     bring_email: str = ""
     bring_password: str = ""

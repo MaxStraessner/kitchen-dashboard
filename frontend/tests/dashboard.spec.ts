@@ -4,6 +4,12 @@ import { createFallbackDashboard } from '../src/services/fallback'
 
 async function mockAuthentication(page: Page, cameraActive = false) {
   await page.clock.install({ time: new Date('2026-07-15T10:00:00+02:00') })
+  await page.route('**/api/v1/calendar/display', (route) =>
+    route.fulfill({ json: { view: 'agenda', anchor: null } }),
+  )
+  await page.route('**/api/v1/todoist', (route) =>
+    route.fulfill({ json: { enabled: false, tasks: [] } }),
+  )
   await page.route('**/api/v1/meal-plan', (route) => route.fulfill({ json: { plan: null } }))
   await page.route('**/api/v1/tasks', (route) => route.fulfill({ json: { tasks: [] } }))
   await page.addInitScript(() => {
@@ -74,6 +80,71 @@ async function mockAuthentication(page: Page, cameraActive = false) {
   )
 }
 
+test('phone starts on controls, browses privately and sends the selected date and view', async ({
+  page,
+}) => {
+  await mockAuthentication(page)
+  await page.setViewportSize({ width: 390, height: 844 })
+  const dashboard = createFallbackDashboard()
+  dashboard.calendar.events = [
+    {
+      id: 'party',
+      title: 'Treffen',
+      start: '2026-07-16T15:00:00Z',
+      end: '2026-07-16T17:30:00Z',
+      allDay: false,
+      cancelled: false,
+      calendarId: 'family',
+      calendarName: 'Familie',
+      source: 'Familie',
+      color: '#62D68B',
+      location: 'Unna',
+      description: null,
+      lastModified: null,
+      stale: false,
+    },
+  ]
+  const sent: unknown[] = []
+  await page.route('**/api/v1/dashboard', (route) => route.fulfill({ json: dashboard }))
+  await page.route('**/api/v1/auth/csrf', (route) => route.fulfill({ json: { csrfToken: 'test' } }))
+  await page.route('**/api/v1/calendar/display', (route) => {
+    expect(route.request().method()).toBe('PUT')
+    sent.push(route.request().postDataJSON())
+    return route.fulfill({ json: sent.at(-1) })
+  })
+  await page.goto('/')
+  await expect(page.getByRole('link', { name: /Essensplan/ })).toBeVisible()
+  await expect(page.getByRole('link', { name: /Aufgaben/ })).toBeVisible()
+  await page.getByRole('link', { name: /Familienkalender/ }).click()
+  await page.getByRole('button', { name: 'Nächster Tag' }).click()
+  await expect(page.locator('.day-timeline')).toContainText('17:00')
+  await page.getByRole('button', { name: 'Woche', exact: true }).click()
+  await expect(page.locator('.week-mobile button')).toHaveCount(7)
+  await page.getByRole('button', { name: 'Als Stundenraster anzeigen' }).click()
+  await expect(page.locator('.week-column')).toHaveCount(7)
+  await expect(page.locator('.week-column time')).toHaveText('17:00')
+  expect(sent).toHaveLength(0)
+  await page.getByRole('button', { name: 'Auf Küchendisplay zeigen' }).click()
+  await expect(page.getByText(/Ansicht für das Küchendisplay gespeichert/)).toBeVisible()
+  expect(sent).toEqual([{ view: 'week', anchor: '2026-07-16' }])
+  await page.getByRole('button', { name: 'Monat', exact: true }).click()
+  await page.getByRole('button', { name: 'Nächster Monat' }).click()
+  await page.getByRole('button', { name: 'Nächster Monat' }).click()
+  await expect(page.getByRole('button', { name: 'Nächster Monat' })).toBeDisabled()
+  await page.getByRole('button', { name: 'Agenda', exact: true }).click()
+  expect(
+    await page.evaluate(() => {
+      const days = document.querySelectorAll('.agenda-day')
+      const side = document.querySelector('.calendar-side')
+      if (!side || !days[6]) return false
+      return (
+        days.length === 7 &&
+        days[6].getBoundingClientRect().bottom <= side.getBoundingClientRect().top
+      )
+    }),
+  ).toBeTruthy()
+})
+
 test('camera mode keeps the calendar and replaces the complete lower region', async ({ page }) => {
   await mockAuthentication(page, true)
   await page.setViewportSize({ width: 1440, height: 2560 })
@@ -91,7 +162,7 @@ test('camera mode keeps the calendar and replaces the complete lower region', as
     return route.fulfill({ status: 503, contentType: 'text/plain', body: 'offline' })
   })
 
-  await page.goto('/')
+  await page.goto('/dashboard')
   const calendar = page.locator('.calendar-card')
   const camera = page.getByLabel('Tapo Live Stream')
   await expect(calendar).toBeVisible()
@@ -149,7 +220,7 @@ test('1440×2560 kiosk layout is complete, bounded, and non-overlapping', async 
       body: JSON.stringify(dashboard),
     }),
   )
-  await page.goto('/')
+  await page.goto('/dashboard')
   await expect(page.getByText('Familienkalender')).toBeVisible()
   await expect(page.getByText('Aufgaben', { exact: true })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Einkaufsliste' })).toBeVisible()
@@ -228,7 +299,7 @@ test('landscape calendar stays bounded and keeps following dashboard sections re
     { width: 1920, height: 1080 },
   ]) {
     await page.setViewportSize(viewport)
-    await page.goto('/')
+    await page.goto('/dashboard')
     await expect(page.getByText('Familienkalender')).toBeVisible()
 
     const layout = await page.evaluate(() => {
@@ -303,7 +374,7 @@ test('info cards and guest wifi QR remain responsive on smartphone, tablet and k
   )
 
   await page.setViewportSize({ width: 390, height: 844 })
-  await page.goto('/')
+  await page.goto('/dashboard')
   await expect(page.getByLabel('Geburtstags-Countdown für Hannah')).toBeVisible()
   await expect(page.getByLabel('Geburtstags-Countdown für Gabriel')).toBeVisible()
   const qrCode = page.getByAltText('QR-Code für den WLAN-Gastzugang')
@@ -373,7 +444,7 @@ test('backend outage does not produce an empty page', async ({ page }) => {
   await mockAuthentication(page)
   await page.setViewportSize({ width: 1440, height: 2560 })
   await page.route('**/api/v1/dashboard', (route) => route.abort())
-  await page.goto('/')
+  await page.goto('/dashboard')
   await expect(page.getByText(/Offline · zuletzt bekannte Ansicht/)).toBeVisible()
   await expect(page.getByText('Keine Termine').first()).toBeVisible()
   await expect(page.getByText('Projektbesprechung')).toHaveCount(0)
@@ -415,14 +486,19 @@ test('shopping list remains usable on smartphone, tablet and long kiosk layouts'
   )
 
   await page.setViewportSize({ width: 390, height: 844 })
-  await page.goto('/')
+  await page.goto('/dashboard')
   await expect(page.getByText('60 offen')).toBeVisible()
+  const shopping = page.getByRole('group', { name: 'Offene Einkaufsartikel' })
+  const lastItem = shopping.getByRole('button', { name: /Nummer 60 als gekauft markieren/ })
+  await expect(shopping.getByRole('button')).toHaveCount(60)
+  await expect(shopping.getByText(/weitere|Alle anzeigen/)).toHaveCount(0)
   expect(
-    await page
-      .locator('.shopping-grid')
-      .evaluate((node) => getComputedStyle(node).gridTemplateColumns.split(' ').length),
+    await shopping.evaluate((node) => getComputedStyle(node).gridTemplateColumns.split(' ').length),
   ).toBe(1)
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
+  await lastItem.scrollIntoViewIfNeeded()
+  await expect(lastItem).toBeInViewport({ ratio: 1 })
+  expect(await shopping.evaluate((node) => node.scrollTop)).toBe(0)
   await page.getByRole('button', { name: 'Artikel hinzufügen' }).click()
   await expect(page.getByRole('dialog')).toBeVisible()
   await expect(page.getByLabel('Artikelname')).toBeFocused()
@@ -430,13 +506,16 @@ test('shopping list remains usable on smartphone, tablet and long kiosk layouts'
 
   await page.setViewportSize({ width: 1024, height: 1366 })
   expect(
-    await page
-      .locator('.shopping-grid')
-      .evaluate((node) => getComputedStyle(node).gridTemplateColumns.split(' ').length),
+    await shopping.evaluate((node) => getComputedStyle(node).gridTemplateColumns.split(' ').length),
   ).toBe(2)
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(1024)
 
   await page.setViewportSize({ width: 1440, height: 2560 })
+  await shopping.focus()
+  await page.keyboard.press('End')
+  await expect(lastItem).toBeInViewport({ ratio: 1 })
+  expect(await shopping.evaluate((node) => node.scrollTop)).toBeGreaterThan(0)
+  await expect(page.getByRole('button', { name: 'Artikel hinzufügen' })).toBeInViewport()
   expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(2560)
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(1440)
 })
@@ -530,12 +609,12 @@ test('dense calendars, long lists and meal images fit the kiosk including zoom-e
     { width: 900, height: 1500 },
   ]) {
     await page.setViewportSize(viewport)
-    await page.goto('/')
+    await page.goto('/dashboard')
     await expect(page.getByAltText('Aktueller Essensplan')).toBeVisible()
     await expect(page.locator('.agenda-day')).toHaveCount(7)
     await expect(page.locator('.lower-grid .count-badge').first()).toHaveText('50 offen')
     await expect(page.locator('.task-list .preview-more')).toBeVisible()
-    await expect(page.locator('.shopping-grid .preview-more')).toBeVisible()
+    await expect(page.locator('.shopping-grid .shopping-item')).toHaveCount(60)
     const layout = await page.evaluate(() => {
       const bounds = (node: Element) => {
         const r = node.getBoundingClientRect()
@@ -613,9 +692,6 @@ test('dense calendars, long lists and meal images fit the kiosk including zoom-e
   await page.getByRole('button', { name: 'Termine für 2026-07-18 anzeigen' }).click()
   await expect(page.getByRole('dialog').getByRole('article')).toHaveCount(50)
   await page.keyboard.press('Escape')
-  await page.locator('.shopping-grid .preview-more').click()
-  await expect(page.getByRole('dialog').locator('.shopping-item')).toHaveCount(60)
-  await page.keyboard.press('Escape')
   await page.getByRole('button', { name: 'Essensplan vergrößern' }).click()
   await expect(page.getByRole('dialog').getByAltText('Essensplan in Großansicht')).toBeVisible()
   await page.getByRole('button', { name: 'Vergrößern', exact: true }).click()
@@ -643,7 +719,7 @@ test('all twelve daily events are visible across all seven equal-height days', a
     stale: false,
   }))
   await page.route('**/api/v1/dashboard', (route) => route.fulfill({ json: dashboard }))
-  await page.goto('/')
+  await page.goto('/dashboard')
   await expect(page.locator('.agenda-event')).toHaveCount(84)
   await expect(page.locator('.agenda-overflow-label')).toHaveCount(0)
   await expect(page.getByLabel('Monatskalender')).toBeVisible()
@@ -684,7 +760,7 @@ test('adaptive agenda fits six events in the former four-slot 520 by 60 area', a
     stale: false,
   }))
   await page.route('**/api/v1/dashboard', (route) => route.fulfill({ json: dashboard }))
-  await page.goto('/')
+  await page.goto('/dashboard')
   const area = page.locator('[data-date="2026-07-15"] .agenda-events')
   await area.evaluate((node) => {
     const style = (node as HTMLElement).style
@@ -733,7 +809,7 @@ test('computer windows keep all seven days bounded and adapt mixed event counts'
     { width: 1024, height: 768 },
   ]) {
     await page.setViewportSize(viewport)
-    await page.goto('/')
+    await page.goto('/dashboard')
     const metrics = await page
       .locator('[data-date="2026-07-17"] .agenda-events')
       .evaluate((node) => ({

@@ -1,0 +1,8 @@
+# Optional second binding for testing on a phone in the same private network.
+services:
+  kitchen-dashboard-web:
+    ports:
+      - "${PREVIEW_LAN_IP:?missing private address}:8081:8080"
+  kitchen-dashboard-api:
+    environment:
+      AUTH_ALLOWED_ORIGINS: http://localhost:8081,http://127.0.0.1:8081,http://${PREVIEW_LAN_IP}:8081

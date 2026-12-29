@@ -122,3 +122,35 @@ END:VEVENT\r
 END:VCALENDAR\r
 """)
     assert events == []
+
+
+def test_outlook_custom_timezone_is_scoped_to_each_calendar() -> None:
+    # Outlook reuses this TZID even when the offsets differ between feeds or revisions.
+    def calendar(offset: str) -> bytes:
+        return f"""BEGIN:VCALENDAR
+VERSION:2.0
+BEGIN:VTIMEZONE
+TZID:Customized Time Zone
+BEGIN:STANDARD
+DTSTART:19700101T000000
+TZOFFSETFROM:{offset}
+TZOFFSETTO:{offset}
+END:STANDARD
+END:VTIMEZONE
+BEGIN:VEVENT
+UID:evening
+DTSTART;TZID=Customized Time Zone:20261230T170000
+DTEND;TZID=Customized Time Zone:20261230T193000
+SUMMARY:Treffen
+END:VEVENT
+END:VCALENDAR
+""".encode()
+
+    start = datetime(2026, 12, 29, tzinfo=UTC)
+    end = datetime(2027, 1, 1, tzinfo=UTC)
+    west = parse_ics(calendar("-0800"), SOURCE, start, end, "Europe/Berlin")
+    assert west[0].start == datetime(2026, 12, 31, 1, tzinfo=UTC)
+    berlin = parse_ics(calendar("+0100"), SOURCE, start, end, "Europe/Berlin")
+    assert berlin[0].start == datetime(2026, 12, 30, 16, tzinfo=UTC)
+    assert berlin[0].end == datetime(2026, 12, 30, 18, 30, tzinfo=UTC)
+    assert parse_ics(calendar("-0800"), SOURCE, start, end, "Europe/Berlin") == west

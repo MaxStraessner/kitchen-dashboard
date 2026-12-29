@@ -1,51 +1,70 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { useState } from 'react'
 
-import type { CalendarEvent } from '../../types/api'
-import { dashboardTimeZone, dateKey, eventDateKeys } from './dateUtils'
+import { addDateDays, eventTimeLabel } from './dateUtils'
+import { firstOfMonth, monthGrid, noon, offsetMonth, type Groups } from './calendarDays'
 
 const monthYear = new Intl.DateTimeFormat('de-DE', {
   month: 'long',
   year: 'numeric',
-  timeZone: dashboardTimeZone,
+  timeZone: 'UTC',
 })
 const weekdays = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So']
 
 export function MonthCalendar({
-  events,
-  now = new Date(),
+  groups,
+  today,
+  anchor,
+  open,
+  expanded = false,
+  move,
 }: {
-  events: CalendarEvent[]
-  now?: Date
+  groups: Groups
+  today: string
+  anchor: string
+  open: (date: string) => void
+  expanded?: boolean
+  move?: (date: string | null) => void
 }) {
-  const [year, month] = dateKey(now).split('-').map(Number)
-  const first = new Date(Date.UTC(year ?? 1970, (month ?? 1) - 1, 1, 12))
-  const leading = (first.getUTCDay() + 6) % 7
-  const gridStart = new Date(first)
-  gridStart.setUTCDate(first.getUTCDate() - leading)
-  const days = Array.from({ length: 42 }, (_, index) => {
-    const date = new Date(gridStart)
-    date.setUTCDate(gridStart.getUTCDate() + index)
-    return date
-  })
-  const eventDays = new Map<string, string[]>()
-  for (const event of events) {
-    for (const key of eventDateKeys(event)) {
-      const colors = eventDays.get(key) ?? []
-      if (!colors.includes(event.color)) colors.push(event.color)
-      eventDays.set(key, colors)
-    }
+  const [offset, setOffset] = useState(0)
+  const min = firstOfMonth(today)
+  const max = offsetMonth(today, 2)
+  const last = addDateDays(offsetMonth(max, 1), -1)
+  const target = offsetMonth(anchor, offset)
+  const first = target < min ? min : target > max ? max : target
+  const days = monthGrid(first)
+  function change(amount: number) {
+    if (move) move(offsetMonth(first, amount))
+    else setOffset(offset + amount)
   }
-  const todayKey = dateKey(now)
 
   return (
-    <section className="month-calendar" aria-label="Monatskalender">
+    <section
+      className={'month-calendar' + (expanded ? ' month-large' : '')}
+      aria-label="Monatskalender"
+    >
       <header>
-        <h3>{monthYear.format(now)}</h3>
-        <div className="month-nav" aria-label="Monatsnavigation vorbereitet">
-          <button type="button" disabled aria-label="Vorheriger Monat">
+        <h3>{monthYear.format(noon(first))}</h3>
+        <div className="month-nav" aria-label="Monatsnavigation">
+          {move && (
+            <button type="button" className="month-today" onClick={() => move(null)}>
+              Heute
+            </button>
+          )}
+          <button
+            type="button"
+            disabled={first <= min}
+            onClick={() => change(-1)}
+            aria-label="Vorheriger Monat"
+          >
             <ChevronLeft />
           </button>
-          <button type="button" disabled aria-label="Nächster Monat">
+          <button
+            type="button"
+            disabled={first >= max}
+            onClick={() => change(1)}
+            aria-label="Nächster Monat"
+          >
             <ChevronRight />
           </button>
         </div>
@@ -56,30 +75,40 @@ export function MonthCalendar({
         ))}
       </div>
       <div className="month-grid month-days">
-        {days.map((date) => (
-          <span
-            key={dateKey(date)}
-            className={[
-              date.getUTCMonth() !== first.getUTCMonth() ? 'is-outside' : '',
-              dateKey(date) === todayKey ? 'is-today' : '',
-              eventDays.has(dateKey(date)) ? 'has-event' : '',
-            ]
-              .filter(Boolean)
-              .join(' ')}
-          >
-            {date.getUTCDate()}
-            {eventDays.has(dateKey(date)) && (
+        {days.map((key) => {
+          const events = groups.get(key) ?? []
+          const colors = [...new Set(events.map((e) => e.color))]
+          return (
+            <button
+              key={key}
+              type="button"
+              onClick={() => open(key)}
+              disabled={key < min || key > last}
+              aria-label={key + ' · ' + String(events.length) + ' Termine'}
+              aria-current={key === today ? 'date' : undefined}
+              className={[
+                firstOfMonth(key) !== first ? 'is-outside' : '',
+                key === today ? 'is-today' : '',
+                key === anchor ? 'is-selected' : '',
+              ].join(' ')}
+            >
+              <strong>{noon(key).getUTCDate()}</strong>
+              {expanded &&
+                events.slice(0, 2).map((event) => (
+                  <span className="month-entry" key={event.id} style={{ borderColor: event.color }}>
+                    {!event.allDay && eventTimeLabel(event, key) + ' '}
+                    {event.title}
+                  </span>
+                ))}
+              {expanded && events.length > 2 && <small>+{events.length - 2}</small>}
               <span className="month-event-dots" aria-hidden="true">
-                {eventDays
-                  .get(dateKey(date))
-                  ?.slice(0, 4)
-                  .map((color) => (
-                    <i key={color} style={{ backgroundColor: color }} />
-                  ))}
+                {colors.slice(0, 4).map((color) => (
+                  <i key={color} style={{ backgroundColor: color }} />
+                ))}
               </span>
-            )}
-          </span>
-        ))}
+            </button>
+          )
+        })}
       </div>
     </section>
   )

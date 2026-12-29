@@ -1,6 +1,8 @@
 # Kitchen Dashboard
 
-A portrait-first family and kitchen dashboard for a 27-inch, 1440 × 2560 display driven by Chromium in Raspberry Pi kiosk mode. It delivers the clock, real weather for Unna, a five-week multi-ICS calendar, shared tasks and shopping, household information, and a private family photo gallery.
+A portrait-first family and kitchen dashboard for a 27-inch, 1440 × 2560 display driven by Chromium in Raspberry Pi kiosk mode. It delivers the clock, real weather for Unna, a three-month multi-ICS calendar, shared tasks and shopping, household information, and a private family photo gallery.
+
+See [Mobile Steuerung und Docker-Vorschau](docs/mobile-preview.md) for a separate demo installation, calendar controls and Todoist setup.
 
 The visual system is purpose-built for this display: restrained dark materials, a strong typographic hierarchy, large readable cards, a dominant calendar, and no scrolling at the target viewport. It intentionally avoids an admin-dashboard aesthetic.
 
@@ -13,7 +15,8 @@ Implemented now:
 - Persistent last-known-good weather cache with a 15-minute default TTL
 - Multiple private ICS sources, recurrence expansion, exceptions, time zones, cancellations, all-day and multiday events
 - PostgreSQL-backed normalized event cache and independent source health
-- Five-week agenda, current-month calendar, and source-derived legend
+- Day, week, month and agenda views, touch navigation and phone controls for the household display
+- Optional per-member Todoist login with explicit sharing of one project's open tasks
 - Explicit, realistic demo calendar when no ICS sources exist
 - Shared household tasks and a private family photo slideshow
 - Mobile photo upload and management with optimized previews
@@ -26,7 +29,7 @@ Implemented now:
 
 Also implemented: one-time household setup, username/password accounts, administrator and member roles, Argon2id password hashing, server-side sessions, CSRF protection, personal account settings, and administrator user management.
 
-Not implemented: public registration, email login or recovery, OAuth, passkeys, two-factor authentication, a separate mobile app, WebSockets, devices, Home Assistant, N8N, reverse proxy, or domain configuration.
+The dashboard still uses local accounts. OAuth is used only for the optional Todoist integration.
 
 ## Architecture
 
@@ -122,7 +125,8 @@ PostgreSQL stores photo metadata and ownership only. Files live in the named Doc
 | `WEATHER_LOCATION_NAME`                  | `Unna`                                                                                                                                      |
 | `WEATHER_LATITUDE` / `WEATHER_LONGITUDE` | `51.537` / `7.689`                                                                                                                          |
 | `WEATHER_CACHE_TTL_SECONDS`              | `900`                                                                                                                                       |
-| `CALENDAR_CACHE_TTL_SECONDS`             | `900`                                                                                                                                       |
+| `CALENDAR_CACHE_TTL_SECONDS`             | `60`                                                                                                                                        |
+| `TODOIST_ENCRYPTION_KEY`                 | Optional Fernet key for per-member OAuth credentials, stored separately from PostgreSQL                                                      |
 | `CALENDAR_SOURCES_JSON`                  | JSON array of private sources; `[]` enables demo mode                                                                                       |
 | `AUTH_COOKIE_SECURE`                     | Defaults to `false` in development and `true` in production Compose; set explicitly to `false` only for the approved direct-HTTP deployment |
 | `AUTH_SESSION_TTL_HOURS`                 | Normal session maximum, default `24`                                                                                                        |
@@ -148,7 +152,7 @@ The Unna coordinates identify the city center area and are configurable for a mo
 
 The **Essensplan** tile sits directly below the calendar. All active household members manage one current JPEG/JPG, PNG or WebP image under **Einstellungen → Essensplan** (`/settings/meal-plan`), alongside the separate family-photo settings. Upload, replacement and confirmed deletion are available there; the dashboard only displays the current plan and opens its enlarged view. Tap the proportional preview for the full image and zoom. Upload limits reuse the existing PHOTO settings (20 MiB, 50 megapixels, 2560-pixel long edge by default). The server checks decoded content, rotates EXIF images and stores lossless WebP plus a thumbnail. Files persist in the existing media volume under `/data/media/meal-plans`; PostgreSQL keeps the current household reference. Meal plans do not appear in the family slideshow. Visible connected devices update within the next eight-second metadata poll.
 
-At the 1440 × 2560 portrait kiosk, five grid bands share the viewport after spacing: top 16%, calendar 42%, meal plan 18%, lists 14%, information 10%. Long lists use bounded previews and full-list access. Seven agenda days have equal height; additional events open in a day dialog and further weeks are reached by navigation. Mobile and landscape layouts retain normal page scrolling. Camera mode temporarily replaces the three lower bands.
+At the 1440 × 2560 portrait kiosk, five grid bands share the viewport after spacing: top 16%, calendar 42%, meal plan 18%, lists 14%, information 10%. Every open shopping item is rendered in the shopping card, which scrolls internally when needed in kiosk mode. Tasks use a bounded preview and a management page. Seven agenda days have equal height; additional events open in a day dialog and further weeks are reached by navigation. Mobile and landscape layouts retain normal page scrolling. Camera mode temporarily replaces the three lower bands.
 
 ## Bring shopping list
 
@@ -217,6 +221,9 @@ Playwright writes the 1440 × 2560 screenshot to `frontend/tests/artifacts/dashb
 - `GET /api/v1/weather`
 - `GET /api/v1/calendar/events`
 - `GET /api/v1/calendar/sources`
+- `GET/PUT /api/v1/calendar/display`
+- `GET/DELETE /api/v1/todoist`, `POST /api/v1/todoist/start`, `POST /api/v1/todoist/finish`
+- `GET /api/v1/todoist/projects`, `PUT /api/v1/todoist/project`, `POST /api/v1/todoist/tasks`, `POST /api/v1/todoist/tasks/{task_id}/close`
 - `GET /api/v1/dashboard`
 - `GET/POST /api/v1/bring/items`, `POST /api/v1/bring/items/{id}/complete`
 - `GET /api/v1/bring/status`, `GET /api/v1/bring/events`
@@ -239,7 +246,7 @@ Responses expose update, stale, and demo metadata but never source URLs or raw i
 
 ## Known limitations
 
-- Week and month navigation are intentionally disabled visual preparations; agenda is the working view.
+- Calendar navigation covers the current Berlin month and the next two months. A fresh date is selected at local midnight.
 - Bring is an unofficial interface and external app changes can take up to 90 seconds to appear.
 - A cold-start provider outage has no historical weather cache, so a quiet placeholder is returned.
 - The written visual specification was available during implementation, but no separate reference image file was attached for pixel-level comparison.
